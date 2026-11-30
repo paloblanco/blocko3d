@@ -107,6 +107,23 @@ function engineTest(keepFrame) {
     setTimeout(() => done(err ? 'FAILED: ' + ((err && err.message) || err) : frames > 0 ? 'works (' + frames + ' frames drawn)' : 'started but drew nothing'), 1500);
   });
 }
+// Build each engine shader, whole and with one part switched off at a time, without drawing.
+function shaderTests() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  let res;
+  try { res = Blocko3D.shaderTest(c); } catch (e) { row('Shader test', 'could not run (' + ((e && e.message) || e) + ')'); return; }
+  const by = {};
+  for (const r of res) (by[r.shader] = by[r.shader] || []).push(r);
+  for (const [shader, rs] of Object.entries(by)) {
+    const whole = rs[0];
+    if (whole.ok) { row('Shader: ' + shader, 'builds'); continue; }
+    ok = false;
+    const fixes = rs.slice(1).filter((r) => r.ok).map((r) => r.variant);
+    row('Shader: ' + shader, 'FAILS. ' + (fixes.length ? 'Builds with: ' + fixes.join(', ') : 'Fails with every part off too') +
+      (whole.log ? '. (' + whole.log.replace(/^This graphics driver could not compile BLOCKO3D's /, '').slice(0, 300) + ')' : ''));
+  }
+}
+
 // Each kind of 3D drawing on its own, in a fresh context, with the Starter cart's tiles and models:
 // a graphics driver that can't compile one of the engine's shaders loses the whole context (seen on
 // Windows, where WebGL runs on Direct3D 11), and this shows which one.
@@ -175,6 +192,7 @@ setTimeout(async () => {
   if (typeof Blocko3D === 'undefined') row('Engine', 'the runtime did not load');
   else {
     row('Engine version', Blocko3D.VERSION);
+    shaderTests();          // links only, draws nothing: safe even where a shader is broken
     await featureTests();   // first: if one still crashes the graphics, the browser refuses the rest
     for (const [label, keep] of [['Engine, as a game starts', false], ['Engine, as the IDE runs it', true]]) {
       const r = await engineTest(keep);

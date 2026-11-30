@@ -1,6 +1,11 @@
 // Boot helpers shared by the IDE's player (player.html) and exported games.
 // Bundled with the engine and three.js into runtime/blocko3d.runtime.js as window.Blocko3D.
+import * as THREE from 'three';
 import { createEngine } from './engine.js';
+import {
+  setupRenderer, createAtlas, createPaletteUniform, createVoxelMaterial, createBatchMaterial, createSkyMesh,
+  createSceneTarget, createOutlinePass, DEFAULT_PALETTE,
+} from './core.js';
 import { warmSounds } from './audio.js';
 import { drawText, textWidth, drawTitle } from './font.js';
 import { mountShell, wireShell } from './shell.js';
@@ -152,4 +157,64 @@ export function showError(err) {
 // For exported games: report errors thrown at load time or outside the game loop.
 export function catchGlobalErrors() {
   window.addEventListener('error', (e) => showError(e.error || e.message));
+}
+
+// For the WebGL check page: build each of the engine's shaders, whole and with one part switched
+// off at a time (the B3D_* switches in js/core.js), and link them without drawing anything. On a
+// graphics driver that can't compile one (seen on Windows, WebGL on Direct3D 11), the parts whose
+// removal makes it link are the suspects. Drawing with a broken shader can crash the graphics, so
+// this only links. Returns [{ shader, variant, ok, log }].
+export function shaderTest(canvas) {
+  const r = setupRenderer(canvas, 64, { preserve: true });
+  const palU = createPaletteUniform(DEFAULT_PALETTE);
+  const atlas = createAtlas();
+  const pal = new THREE.DataTexture(new Uint8Array(64 * 4), 64, 4, THREE.RedFormat, THREE.UnsignedByteType);
+  const shared = { uPalStates: { value: pal }, uPix: { value: 1 } };
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const SHADERS = {
+    'model (batched vox)': () => createBatchMaterial('vox', palU, shared),
+    'cube, sphere (batched)': () => createBatchMaterial('solid', palU, shared),
+    'line (batched)': () => createBatchMaterial('line', palU, shared),
+    'map': () => createVoxelMaterial(atlas, palU),
+  };
+  const VARIANTS = [
+    ['as it is', []],
+    ['dither without a table', ['B3D_BAYER_MATH']],
+    ['no palt', ['B3D_NO_DISCARD']],
+    ['no pal', ['B3D_NO_REMAP']],
+    ['no palette lookup', ['B3D_NO_PALETTE']],
+    ['no fillp', ['B3D_NO_FILLP']],
+    ['no torches', ['B3D_NO_TORCH']],
+    ['torches unrolled', ['B3D_TORCH_UNROLLED']],
+    ['no fog', ['B3D_NO_FOG']],
+    ['map: no face-direction table', ['B3D_NO_DIRMAP']],
+    ['everything above off', ['B3D_BAYER_MATH', 'B3D_NO_DISCARD', 'B3D_NO_PALETTE', 'B3D_NO_FILLP', 'B3D_NO_FOG', 'B3D_NO_DIRMAP']],
+  ];
+  const out = [];
+  const link = (shader, variant, scene) => {
+    const before = r.info.programs.length;
+    let ok = true, log = '';
+    try {
+      r.compile(scene, camera);
+      for (const p of r.info.programs.slice(before)) p.getUniforms();   // checks the link (setupRenderer's onShaderError throws)
+    } catch (e) { ok = false; log = String((e && e.message) || e); }
+    out.push({ shader, variant, ok, log });
+  };
+  for (const [shader, make] of Object.entries(SHADERS)) {
+    for (const [variant, defs] of VARIANTS) {
+      if (variant.startsWith('map:') && shader !== 'map') continue;
+      const m = make();
+      m.defines = Object.fromEntries(defs.map((d) => [d, '']));
+      const scene = new THREE.Scene();
+      scene.add(new THREE.Mesh(box, m));
+      link(shader, variant, scene);
+    }
+  }
+  const sky = new THREE.Scene(); const skyMesh = createSkyMesh(palU); skyMesh.visible = true; sky.add(skyMesh);
+  link('sky', 'as it is', sky);
+  const pass = createOutlinePass(createSceneTarget(64), palU);
+  link('outline pass', 'as it is', pass.scene);
+  try { r.getContext().getExtension('WEBGL_lose_context').loseContext(); } catch { /* fine */ }
+  return out;
 }

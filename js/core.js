@@ -311,9 +311,16 @@ export const noTransparency = () => new Array(NCOLORS).fill(0);
 // 4x4 ordered dither threshold for a screen pixel, 0..1 (fog and the two-color sky)
 const BAYER_GLSL = /* glsl */`
   float bayer4(vec2 p) {
+  #ifdef B3D_BAYER_MATH
+    // the same 4x4 values without a table: 4 * B2(low bits) + B2(high bits), B2(x, y) = 2 (x ^ y) + y
+    ivec2 q = ivec2(mod(p, 4.0));
+    ivec2 lo = q & 1, hi = q >> 1;
+    return (float(4 * (2 * (lo.x ^ lo.y) + lo.y) + 2 * (hi.x ^ hi.y) + hi.y) + 0.5) / 16.0;
+  #else
     const float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
     ivec2 q = ivec2(mod(p, 4.0));
     return (m[q.x + 4 * q.y] + 0.5) / 16.0;
+  #endif
   }
 `;
 
@@ -396,9 +403,19 @@ const palGLSL = (batched) => /* glsl */`
   varying vec3 vFogPos;     // this pixel's position from the camera, for its distance
   layout(location = 0) out highp vec4 outColor;
   layout(location = 1) out highp vec4 outInfo;   // read by the outline pass
+  // B3D_* switches (off in the engine) take parts out, only for the WebGL check page's shader test,
+  // which finds the part a graphics driver can't compile (Blocko3D.shaderTest in js/boot.js)
   vec3 palColor(int idx) {
+  #ifndef B3D_NO_DISCARD
     if (transOf(idx)) discard;                 // palt applies to the original index
+  #endif
+  #ifdef B3D_NO_REMAP
+    return uPalette[idx];
+  #elif defined(B3D_NO_PALETTE)
+    return vec3(float(idx) / 31.0);
+  #else
     return uPalette[int(remapOf(idx) + 0.5)];  // then pal() remap, then the real color
+  #endif
   }
   // dir: which way a map face points (1-6), or 0 for primitives. A draw with outline(c, false)
   // writes 7 instead: the outline pass then draws no lines inside it, only around it.
@@ -410,20 +427,29 @@ const palGLSL = (batched) => /* glsl */`
     // fillp: the fraction n of the pixels (in the dither pattern) take color c; outlines stay.
     // c = -1: those pixels are skipped (see-through), and the draw gets no outline, which would
     // otherwise fill every hole
+  #ifndef B3D_NO_FILLP
     if (uFill.y < -0.5) { if (uFill.x > 0.0) { if (uFill.x > th) discard; oc = -1.0; } }
     else if (uFill.x > th) c = uPalette[int(uFill.y + 0.5)];
+  #endif
     // fog: from near to far, more and more of the pixels (in a fixed dither pattern) take the fog
     // color. A fogged pixel casts no outline and makes no crease, so far shapes fade out whole.
+  #ifndef B3D_NO_FOG
     if (uFog.w > 0.5) {
       float t = (length(vFogPos) - uFog.y) / max(uFog.z - uFog.y, 0.0001);
       // torches punch holes: a pixel near one is fogged by its distance from the torch instead,
       // if that's less fog (the same near-to-far ramp and dither as fog itself)
+    #if defined(B3D_TORCH_UNROLLED)
+      #define B3D_TORCH(k) if (uTorchN > k) t = min(t, (length(vFogPos - uTorch[k].xyz) - uTorch[k].w) / max(uTorchFar[k] - uTorch[k].w, 0.0001));
+      B3D_TORCH(0) B3D_TORCH(1) B3D_TORCH(2) B3D_TORCH(3) B3D_TORCH(4) B3D_TORCH(5) B3D_TORCH(6) B3D_TORCH(7)
+    #elif !defined(B3D_NO_TORCH)
       for (int i = 0; i < 8; i++) {
         if (i >= uTorchN) break;
         t = min(t, (length(vFogPos - uTorch[i].xyz) - uTorch[i].w) / max(uTorchFar[i] - uTorch[i].w, 0.0001));
       }
+    #endif
       if (t > th) { c = uPalette[int(uFog.x + 0.5)]; oc = -1.0; d = 0.0; }
     }
+  #endif
     outColor = vec4(c, 1.0);
     outInfo = vec4((oc + 1.0) / 255.0, mod(uId, 256.0) / 255.0, floor(uId / 256.0) / 255.0, d / 255.0);
   }
@@ -498,7 +524,11 @@ export function createVoxelMaterial(atlas, paletteUniform) {
         float face = floor(vTF.y + 0.5);
         vec2 st = vec2((face * 8.0 + px + 0.5) / ${ATLAS_W.toFixed(1)}, (tile * 8.0 + py + 0.5) / ${ATLAS_H.toFixed(1)});
         int idx = int(texture2D(uAtlas, st).r * 255.0 + 0.5);
+      #ifdef B3D_NO_DIRMAP
+        writePixel(palColor(idx), floor(vTF.z + 0.5));
+      #else
         writePixel(palColor(idx), uDirMap[int(vTF.z + 0.5)]);
+      #endif
       }`,
   }));
 }
