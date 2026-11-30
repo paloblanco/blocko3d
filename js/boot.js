@@ -180,16 +180,17 @@ export function shaderTest(canvas) {
   };
   const VARIANTS = [
     ['as it is', []],
-    ['dither without a table', ['B3D_BAYER_MATH']],
+    ['old dither table', ['B3D_OLD_BAYER']],
     ['no palt', ['B3D_NO_DISCARD']],
     ['no pal', ['B3D_NO_REMAP']],
     ['no palette lookup', ['B3D_NO_PALETTE']],
     ['no fillp', ['B3D_NO_FILLP']],
     ['no torches', ['B3D_NO_TORCH']],
-    ['torches unrolled', ['B3D_TORCH_UNROLLED']],
+    ['old torch loop', ['B3D_OLD_TORCH']],
+    ['map: old face-direction lookup', ['B3D_OLD_DIRMAP']],
     ['no fog', ['B3D_NO_FOG']],
     ['map: no face-direction table', ['B3D_NO_DIRMAP']],
-    ['everything above off', ['B3D_BAYER_MATH', 'B3D_NO_DISCARD', 'B3D_NO_PALETTE', 'B3D_NO_FILLP', 'B3D_NO_FOG', 'B3D_NO_DIRMAP']],
+    ['everything above off', ['B3D_NO_DISCARD', 'B3D_NO_PALETTE', 'B3D_NO_FILLP', 'B3D_NO_FOG', 'B3D_NO_DIRMAP']],
   ];
   const out = [];
   const link = (shader, variant, scene) => {
@@ -222,24 +223,22 @@ export function shaderTest(canvas) {
 // For the WebGL check page, after shaderTest: draw a box with each shader variant into the engine's
 // two-layer scene target, the way the engine draws, each in a fresh context (a failed build can
 // spoil later ones in the same context). On Windows (Direct3D 11) a shader can link fine and only
-// fail when first drawn. Variants: the shader as games have it, candidate fixes (B3D_FLAT: the
-// per-face numbers passed as flat; B3D_DIR_SELECT: the face-direction table read without indexing
-// an array) and parts left out. onRow(name, result) is called as each finishes; a real crash (the
+// fail when first drawn (2026-11-30: Intel UHD, "internal error: invalid access of unbound
+// variable"). Variants: the shaders as games have them, then the old versions of the parts that
+// were rewritten for it (B3D_OLD_*). onRow(name, result) is called as each finishes; a real crash (the
 // context lost) stops the run, since the browser then refuses the site new contexts.
 export async function shaderDrawTest(onRow) {
-  const ALL_OFF = ['B3D_NO_PALETTE', 'B3D_NO_DISCARD', 'B3D_NO_DIRMAP', 'B3D_BAYER_MATH', 'B3D_NO_FILLP', 'B3D_NO_FOG'];
+  // the shaders as games have them first, then each old version that Direct3D tripped on
   const TESTS = [
-    ['map', 'every newer part off', ALL_OFF],
     ['map', 'as games have it', []],
-    ['map', 'fix: flat', ['B3D_FLAT']],
-    ['map', 'fix: table without an array', ['B3D_DIR_SELECT']],
-    ['map', 'fix: both', ['B3D_FLAT', 'B3D_DIR_SELECT']],
-    ['map', 'no face-direction table (all else on)', ['B3D_NO_DIRMAP']],
-    ['vox', 'every newer part off', ALL_OFF],
     ['vox', 'as games have it', []],
-    ['vox', 'fix: flat', ['B3D_FLAT']],
     ['solid', 'as games have it', []],
     ['line', 'as games have it', []],
+    ['map', 'old dither table', ['B3D_OLD_BAYER']],
+    ['map', 'old face-direction lookup', ['B3D_OLD_DIRMAP']],
+    ['map', 'old torch loop', ['B3D_OLD_TORCH']],
+    ['vox', 'old dither table', ['B3D_OLD_BAYER']],
+    ['vox', 'old torch loop', ['B3D_OLD_TORCH']],
   ];
   const NAMES = { map: 'Map', vox: 'Model (batched vox)', solid: 'Cube, sphere (batched)', line: 'Line (batched)' };
   const wait = (ms) => new Promise((res) => setTimeout(res, ms));

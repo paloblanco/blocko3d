@@ -311,8 +311,10 @@ export const noTransparency = () => new Array(NCOLORS).fill(0);
 // 4x4 ordered dither threshold for a screen pixel, 0..1 (fog and the two-color sky)
 const BAYER_GLSL = /* glsl */`
   float bayer4(vec2 p) {
-  #ifdef B3D_BAYER_MATH
-    // the same 4x4 values without a table: 4 * B2(low bits) + B2(high bits), B2(x, y) = 2 (x ^ y) + y
+  #ifndef B3D_OLD_BAYER
+    // the 4x4 Bayer values without a table: 4 * B2(low bits) + B2(high bits), B2(x, y) = 2 (x ^ y) + y.
+    // (The table version, kept as B3D_OLD_BAYER for the check page, gives the same numbers but trips
+    // Direct3D's shader compiler: "internal error: invalid access of unbound variable".)
     ivec2 q = ivec2(mod(p, 4.0));
     ivec2 lo = q & 1, hi = q >> 1;
     return (float(4 * (2 * (lo.x ^ lo.y) + lo.y) + 2 * (hi.x ^ hi.y) + hi.y) + 0.5) / 16.0;
@@ -438,10 +440,11 @@ const palGLSL = (batched) => /* glsl */`
       float t = (length(vFogPos) - uFog.y) / max(uFog.z - uFog.y, 0.0001);
       // torches punch holes: a pixel near one is fogged by its distance from the torch instead,
       // if that's less fog (the same near-to-far ramp and dither as fog itself)
-    #if defined(B3D_TORCH_UNROLLED)
+    #if !defined(B3D_OLD_TORCH) && !defined(B3D_NO_TORCH)
+      // written out, not a loop with a break (which Direct3D's compiler can trip on); same result
       #define B3D_TORCH(k) if (uTorchN > k) t = min(t, (length(vFogPos - uTorch[k].xyz) - uTorch[k].w) / max(uTorchFar[k] - uTorch[k].w, 0.0001));
       B3D_TORCH(0) B3D_TORCH(1) B3D_TORCH(2) B3D_TORCH(3) B3D_TORCH(4) B3D_TORCH(5) B3D_TORCH(6) B3D_TORCH(7)
-    #elif !defined(B3D_NO_TORCH)
+    #elif defined(B3D_OLD_TORCH)
       for (int i = 0; i < 8; i++) {
         if (i >= uTorchN) break;
         t = min(t, (length(vFogPos - uTorch[i].xyz) - uTorch[i].w) / max(uTorchFar[i] - uTorch[i].w, 0.0001));
@@ -526,8 +529,8 @@ export function createVoxelMaterial(atlas, paletteUniform) {
       varying vec3 vTF;
     #endif
       float dirOf(float d) {
-      #ifdef B3D_DIR_SELECT
-        // the same table, read without indexing an array
+      #ifndef B3D_OLD_DIRMAP
+        // the table read without indexing an array by a per-pixel number (Direct3D's compiler can trip on it)
         return d < 0.5 ? uDirMap[0] : d < 1.5 ? uDirMap[1] : d < 2.5 ? uDirMap[2] : d < 3.5 ? uDirMap[3]
           : d < 4.5 ? uDirMap[4] : d < 5.5 ? uDirMap[5] : uDirMap[6];
       #else
