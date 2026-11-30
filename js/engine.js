@@ -39,6 +39,7 @@ export function createEngine({
   keepFrame = false,
 }) {
   const renderer = setupRenderer(canvas, SCREEN, { preserve: keepFrame });
+  canvas = renderer.domElement;   // a fresh copy if the first try failed (see setupRenderer)
   // The player's speed settings, in the pause menu of every game and kept per device (like
   // Resolution and mute): GIF recording (off by default: recording for Capture GIF costs a lot on
   // slow devices), Outlines (on) and an FPS readout (off).

@@ -873,19 +873,31 @@ export function createGrowPasses(paletteUniform) {
   return { growScene: fullScreen(grow), grow: grow.uniforms, paintScene: fullScreen(paint), paint: paint.uniforms, camera: new THREE.Camera() };
 }
 
+// Returns the renderer; its canvas (renderer.domElement) may be a fresh copy of the one passed in.
 export function setupRenderer(canvas, size, { preserve = true } = {}) {
   THREE.ColorManagement.enabled = false;  // palette colors go to the screen untouched
-  let r;
-  try {
-    r = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: preserve });
-  } catch (e) {
+  const make = (c, keep) => new THREE.WebGLRenderer({ canvas: c, antialias: false, preserveDrawingBuffer: keep });
+  let r, err;
+  try { r = make(canvas, preserve); } catch (e) { err = e; }
+  if (!r && !preserve) {
+    // Games ask for the frame not to be kept (faster on tablets, since 2026-11-23). Some browsers
+    // that ran older games fine stopped starting new ones (a work laptop, maybe an iPhone), and that
+    // setting is the only difference in how the context is asked for: try again the old way, on a
+    // fresh canvas (a canvas only ever gives one context, and this one's came back broken).
+    const fresh = canvas.cloneNode(false);
+    if (canvas.parentNode) canvas.replaceWith(fresh);
+    try { r = make(fresh, true); console.warn('BLOCKO3D: WebGL 2 only started with the frame kept (' + ((err && err.message) || err) + ')'); }
+    catch { /* report the first error */ }
+  }
+  if (!r) {
     // three.js fails with cryptic messages when the browser won't give a working WebGL 2 context
-    // (seen on iPhones: "getShaderPrecisionFormat(...).precision" means the context came back lost).
+    // ("getShaderPrecisionFormat(...).precision" means the context came back lost).
     const why = typeof WebGL2RenderingContext === 'undefined'
       ? 'This browser has no WebGL 2, which BLOCKO3D needs. Try updating it.'
       : 'This browser would not start 3D graphics (WebGL 2). Try closing other tabs and reloading, ' +
-        'restarting the browser, or updating it. On iPhone and iPad, Lockdown Mode turns WebGL off.';
-    throw new Error(why + ' (' + ((e && e.message) || e) + ')');
+        'restarting the browser, or updating it. Some security settings turn WebGL off: Lockdown Mode ' +
+        'on iPhone and iPad, and strict security or Lockdown Mode in Microsoft Edge.';
+    throw new Error(why + ' (' + ((err && err.message) || err) + ')');
   }
   r.outputColorSpace = THREE.LinearSRGBColorSpace;
   r.setPixelRatio(1);
