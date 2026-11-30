@@ -193,6 +193,12 @@ setTimeout(async () => {
   else {
     row('Engine version', Blocko3D.VERSION);
     shaderTests();          // links only, draws nothing: safe even where a shader is broken
+    let crashed = false;
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      await Blocko3D.shaderDrawTest(c, (step, res) => { row('Map shader, step: ' + step, res); if (!res.startsWith('draws')) { ok = false; crashed = true; } });
+    } catch (e) { row('Map shader steps', 'could not run (' + ((e && e.message) || e) + ')'); }
+    if (crashed) { row('Stopped', 'the graphics crashed, so the browser now refuses this site 3D graphics until it restarts'); verdict(true); return; }
     await featureTests();   // first: if one still crashes the graphics, the browser refuses the rest
     for (const [label, keep] of [['Engine, as a game starts', false], ['Engine, as the IDE runs it', true]]) {
       const r = await engineTest(keep);
