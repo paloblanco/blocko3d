@@ -3907,7 +3907,10 @@ void main() {
   // dir: which way a map face points (1-6), or 0 for primitives. A draw with outline(c, false)
   // writes 7 instead: the outline pass then draws no lines inside it, only around it.
   ${Ld}
-  void writePixel(vec3 c, float dir) {
+  void writePixel(vec3 color, float dir) {
+    // Work on a copy: Direct3D's shader compiler fails ("internal error: invalid access of unbound
+    // variable") when a function writes to its own parameter in code that can discard a pixel.
+    vec3 c = color;
     float oc = uOutline;
     float d = uInner > 0.5 ? dir : 7.0;
     float th = bayer4(floor(gl_FragCoord.xy / uPix));
@@ -4082,7 +4085,7 @@ void main() {
         float oc = floor(iN.r * 255.0 + 0.5) - 1.0;
         if (oc < 0.0) return;                           // neighbor has no outline
         float zN = linZ(dN);
-        bool edge;
+        bool edge = false;                              // (a start value: Direct3D's compiler wants one)
         float kind = 1.0;                               // 1: over something else, 2: depth jump in one draw, 3: crease
         if (!drawnP) {
           edge = true;                                  // background next to an outlined draw

@@ -65,7 +65,7 @@ The project is **BLOCKO3D** (all caps, "3D" in the accent color), renamed from b
 
 **Rendering details**
 
-- **Shader code must suit Direct3D's compiler** (Windows browsers run WebGL on Direct3D 11 through ANGLE): no local arrays indexed by a computed value, no loops with `break` or early `return`, no uniform arrays indexed by a value from a varying. Each tripped an Intel laptop with "internal error: invalid access of unbound variable" (see **Shader code Direct3D accepts** in `docs/DECISIONS.md`); `webgl-check.html` can test a device.
+- **Shader code must suit Direct3D's compiler** (Windows browsers run WebGL on Direct3D 11 through ANGLE): never assign to a function's parameters (copy to a local), give locals a start value, no local arrays indexed by a computed value, no loops with `break` or early `return`, no uniform arrays indexed by a value from a varying. Each tripped an Intel laptop with "internal error: invalid access of unbound variable" (see **Shader code Direct3D accepts** in `docs/DECISIONS.md`); `webgl-check.html` can test a device.
 
 - `THREE.ColorManagement` is disabled and output is linear, so palette hex values reach the screen unchanged.
 - Shaders are `ShaderMaterial` and use dynamic indexing into uniform arrays, which needs WebGL2.
