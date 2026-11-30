@@ -193,14 +193,27 @@ export function shaderTest(canvas) {
     ['everything above off', ['B3D_NO_DISCARD', 'B3D_NO_PALETTE', 'B3D_NO_FILLP', 'B3D_NO_FOG', 'B3D_NO_DIRMAP']],
   ];
   const out = [];
+  // the code the browser hands the graphics driver (on Windows: HLSL for Direct3D), when it shows it
+  const dbg = r.getContext().getExtension('WEBGL_debug_shaders');
+  const gl = r.getContext();
+  const translated = (prog) => {
+    if (!dbg || !prog || !prog.program) return null;
+    const t = {};
+    for (const sh of gl.getAttachedShaders(prog.program) || []) {
+      t[gl.getShaderParameter(sh, gl.SHADER_TYPE) === gl.VERTEX_SHADER ? 'vertex' : 'fragment'] = dbg.getTranslatedShaderSource(sh);
+    }
+    return t;
+  };
   const link = (shader, variant, scene) => {
     const before = r.info.programs.length;
-    let ok = true, log = '';
+    let ok = true, log = '', code = null;
     try {
       r.compile(scene, camera);
-      for (const p of r.info.programs.slice(before)) p.getUniforms();   // checks the link (setupRenderer's onShaderError throws)
+      const progs = r.info.programs.slice(before);
+      if (variant === 'as it is') code = translated(progs[0]);
+      for (const p of progs) p.getUniforms();   // checks the link (setupRenderer's onShaderError throws)
     } catch (e) { ok = false; log = String((e && e.message) || e); }
-    out.push({ shader, variant, ok, log });
+    out.push({ shader, variant, ok, log, code });
   };
   for (const [shader, make] of Object.entries(SHADERS)) {
     for (const [variant, defs] of VARIANTS) {
