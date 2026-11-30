@@ -505,7 +505,11 @@ export function createVoxelMaterial(atlas, paletteUniform) {
       attribute vec2 aUV;
       attribute vec3 aTF;
       varying vec2 vUV;
+    #ifdef B3D_FLAT
+      flat out vec3 vTF;
+    #else
       varying vec3 vTF;
+    #endif
       ${PLACE_GLSL}
       void main() {
         vUV = aUV; vTF = aTF;
@@ -516,7 +520,20 @@ export function createVoxelMaterial(atlas, paletteUniform) {
       uniform float uDirMap[7];
       ${palGLSL(false)}
       varying vec2 vUV;
+    #ifdef B3D_FLAT
+      flat in vec3 vTF;
+    #else
       varying vec3 vTF;
+    #endif
+      float dirOf(float d) {
+      #ifdef B3D_DIR_SELECT
+        // the same table, read without indexing an array
+        return d < 0.5 ? uDirMap[0] : d < 1.5 ? uDirMap[1] : d < 2.5 ? uDirMap[2] : d < 3.5 ? uDirMap[3]
+          : d < 4.5 ? uDirMap[4] : d < 5.5 ? uDirMap[5] : uDirMap[6];
+      #else
+        return uDirMap[int(d + 0.5)];
+      #endif
+      }
       void main() {
         float px = clamp(floor(vUV.x * 8.0), 0.0, 7.0);
         float py = clamp(floor(vUV.y * 8.0), 0.0, 7.0);
@@ -527,7 +544,7 @@ export function createVoxelMaterial(atlas, paletteUniform) {
       #ifdef B3D_NO_DIRMAP
         writePixel(palColor(idx), floor(vTF.z + 0.5));
       #else
-        writePixel(palColor(idx), uDirMap[int(vTF.z + 0.5)]);
+        writePixel(palColor(idx), dirOf(vTF.z));
       #endif
       }`,
   }));
@@ -601,8 +618,8 @@ const BATCH_VERT = /* glsl */`
 // kind: 'vox', 'solid' (cubes and spheres) or 'line'. shared: { uPalStates, uPix } for all batches.
 export function createBatchMaterial(kind, paletteUniform, shared) {
   const main = {
-    vox: ['attribute vec2 aCD;\n      varying vec2 vCD;', 'vCD = aCD; passDraw(); placeCopy(position);',
-      'varying vec2 vCD;', 'writePixel(palColor(int(vCD.x + 0.5)), floor(vCD.y + 0.5));'],
+    vox: ['attribute vec2 aCD;\n    #ifdef B3D_FLAT\n      flat out vec2 vCD;\n    #else\n      varying vec2 vCD;\n    #endif', 'vCD = aCD; passDraw(); placeCopy(position);',
+      '#ifdef B3D_FLAT\n      flat in vec2 vCD;\n    #else\n      varying vec2 vCD;\n    #endif', 'writePixel(palColor(int(vCD.x + 0.5)), floor(vCD.y + 0.5));'],
     solid: ['', 'passDraw(); placeCopy(position);',
       'flat in float vColor;', 'writePixel(palColor(int(vColor + 0.5)), 0.0);'],
     line: ['', 'passDraw(); place(mix(iM0.xyz, iM1.xyz, position.x));',

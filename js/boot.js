@@ -219,54 +219,63 @@ export function shaderTest(canvas) {
   return out;
 }
 
-// For the WebGL check page, after shaderTest: build the map shader up one part at a time (oldest
-// parts first: Hero Trial, exported 2026-11-08, had the first five) and draw a box with each step
-// into the engine's two-layer scene target, the way the engine draws. On Windows (Direct3D 11) a
-// shader can link fine and only fail when first drawn, which crashes the graphics; the step that
-// crashes is the part to rewrite. onRow(step, result) is called as each step finishes, so the rows
-// before a crash stay on the page. Resolves when done or stopped by a crash.
-export async function shaderDrawTest(canvas, onRow) {
-  const r = setupRenderer(canvas, 64, { preserve: true });
-  const gl = r.getContext();
-  const palU = createPaletteUniform(DEFAULT_PALETTE);
-  const atlas = createAtlas();
-  const target = createSceneTarget(64);
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
-  camera.position.set(0, 0, 3);
-  const box = new THREE.BoxGeometry(1, 1, 1);
+// For the WebGL check page, after shaderTest: draw a box with each shader variant into the engine's
+// two-layer scene target, the way the engine draws, each in a fresh context (a failed build can
+// spoil later ones in the same context). On Windows (Direct3D 11) a shader can link fine and only
+// fail when first drawn. Variants: the shader as games have it, candidate fixes (B3D_FLAT: the
+// per-face numbers passed as flat; B3D_DIR_SELECT: the face-direction table read without indexing
+// an array) and parts left out. onRow(name, result) is called as each finishes; a real crash (the
+// context lost) stops the run, since the browser then refuses the site new contexts.
+export async function shaderDrawTest(onRow) {
   const ALL_OFF = ['B3D_NO_PALETTE', 'B3D_NO_DISCARD', 'B3D_NO_DIRMAP', 'B3D_BAYER_MATH', 'B3D_NO_FILLP', 'B3D_NO_FOG'];
-  const STEPS = [
-    ['map shader with every part off', ALL_OFF],
-    ['+ palette colors', ['B3D_NO_REMAP', 'B3D_NO_DISCARD', 'B3D_NO_DIRMAP', 'B3D_BAYER_MATH', 'B3D_NO_FILLP', 'B3D_NO_FOG']],
-    ['+ pal', ['B3D_NO_DISCARD', 'B3D_NO_DIRMAP', 'B3D_BAYER_MATH', 'B3D_NO_FILLP', 'B3D_NO_FOG']],
-    ['+ palt', ['B3D_NO_DIRMAP', 'B3D_BAYER_MATH', 'B3D_NO_FILLP', 'B3D_NO_FOG']],
-    ['+ face directions table', ['B3D_BAYER_MATH', 'B3D_NO_FILLP', 'B3D_NO_FOG']],
-    ['+ dither table', ['B3D_NO_FILLP', 'B3D_NO_FOG']],
-    ['+ fillp', ['B3D_NO_FOG']],
-    ['+ fog, no torches', ['B3D_NO_TORCH']],
-    ['+ torches written out (unrolled)', ['B3D_TORCH_UNROLLED']],
-    ['+ torches as a loop (the shader as games have it)', []],
+  const TESTS = [
+    ['map', 'every newer part off', ALL_OFF],
+    ['map', 'as games have it', []],
+    ['map', 'fix: flat', ['B3D_FLAT']],
+    ['map', 'fix: table without an array', ['B3D_DIR_SELECT']],
+    ['map', 'fix: both', ['B3D_FLAT', 'B3D_DIR_SELECT']],
+    ['map', 'no face-direction table (all else on)', ['B3D_NO_DIRMAP']],
+    ['vox', 'every newer part off', ALL_OFF],
+    ['vox', 'as games have it', []],
+    ['vox', 'fix: flat', ['B3D_FLAT']],
+    ['solid', 'as games have it', []],
+    ['line', 'as games have it', []],
   ];
+  const NAMES = { map: 'Map', vox: 'Model (batched vox)', solid: 'Cube, sphere (batched)', line: 'Line (batched)' };
   const wait = (ms) => new Promise((res) => setTimeout(res, ms));
-  for (const [step, defs] of STEPS) {
-    const m = createVoxelMaterial(atlas, palU);
-    m.defines = Object.fromEntries(defs.map((d) => [d, '']));
-    m.uniforms.uFog.value.set(6, 1, 3, 1);       // fog on, so its code runs
-    m.uniforms.uTorchN.value = 1;                // and one torch
-    const scene = new THREE.Scene();
-    scene.add(new THREE.Mesh(box, m));
-    let res;
+  for (const [kind, variant, defs] of TESTS) {
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 64;
+    let res, gl = null;
     try {
+      const r = setupRenderer(canvas, 64, { preserve: true });
+      gl = r.getContext();
+      const palU = createPaletteUniform(DEFAULT_PALETTE);
+      const target = createSceneTarget(64);
+      const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+      camera.position.set(0, 0, 3);
+      const pal = new THREE.DataTexture(new Uint8Array(64 * 4), 64, 4, THREE.RedFormat, THREE.UnsignedByteType);
+      pal.needsUpdate = true;
+      const m = kind === 'map' ? createVoxelMaterial(createAtlas(), palU)
+        : createBatchMaterial(kind, palU, { uPalStates: { value: pal }, uPix: { value: 1 } });
+      m.defines = Object.fromEntries(defs.map((d) => [d, '']));
+      if (kind === 'map') { m.uniforms.uFog.value.set(6, 1, 3, 1); }   // fog on, so its code runs
+      m.uniforms.uTorchN.value = 1;
+      const scene = new THREE.Scene();
+      scene.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m));
       r.setRenderTarget(target);
       r.render(scene, camera);
       r.setRenderTarget(null);
       const px = new Uint8Array(4);
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);   // makes the GPU finish the draw
-      await wait(400);
-      res = gl.isContextLost() ? 'CRASHED the graphics (this is the part)' : 'draws';
-    } catch (e) { res = 'FAILS to build: ' + String((e && e.message) || e).slice(0, 200); }
-    onRow(step, res);
-    if (res.startsWith('CRASHED') || gl.isContextLost()) return;
+      await wait(300);
+      res = gl.isContextLost() ? 'CRASHED the graphics' : 'draws';
+    } catch (e) {
+      res = gl && gl.isContextLost() ? 'CRASHED the graphics' : 'FAILS to build';
+    }
+    onRow(NAMES[kind] + ', ' + variant, res);
+    if (res.startsWith('CRASHED')) return false;
+    try { gl.getExtension('WEBGL_lose_context').loseContext(); } catch { /* fine */ }
+    await wait(100);
   }
-  try { gl.getExtension('WEBGL_lose_context').loseContext(); } catch { /* fine */ }
+  return true;
 }
