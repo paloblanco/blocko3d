@@ -407,9 +407,18 @@ const palGLSL = (batched) => /* glsl */`
   layout(location = 1) out highp vec4 outInfo;   // read by the outline pass
   // B3D_* switches (off in the engine) take parts out, only for the WebGL check page's shader test,
   // which finds the part a graphics driver can't compile (Blocko3D.shaderTest in js/boot.js)
+  // palt applies to the original index. It's checked in its own step, before the color is looked
+  // up: a discard inside palColor (a function that returns a value), with fog or fillp changing the
+  // color afterwards, trips Direct3D's shader compiler ("invalid access of unbound variable").
+  // (B3D_OLD_PALT puts it back inside palColor, for the check page.)
+  void paltCheck(int idx) {
+  #if !defined(B3D_NO_DISCARD) && !defined(B3D_OLD_PALT)
+    if (transOf(idx)) discard;
+  #endif
+  }
   vec3 palColor(int idx) {
-  #ifndef B3D_NO_DISCARD
-    if (transOf(idx)) discard;                 // palt applies to the original index
+  #if !defined(B3D_NO_DISCARD) && defined(B3D_OLD_PALT)
+    if (transOf(idx)) discard;
   #endif
   #ifdef B3D_NO_REMAP
     return uPalette[idx];
@@ -548,9 +557,9 @@ export function createVoxelMaterial(atlas, paletteUniform) {
         vec2 st = vec2((face * 8.0 + px + 0.5) / ${ATLAS_W.toFixed(1)}, (tile * 8.0 + py + 0.5) / ${ATLAS_H.toFixed(1)});
         int idx = int(texture2D(uAtlas, st).r * 255.0 + 0.5);
       #ifdef B3D_NO_DIRMAP
-        writePixel(palColor(idx), floor(vTF.z + 0.5));
+        paltCheck(idx); writePixel(palColor(idx), floor(vTF.z + 0.5));
       #else
-        writePixel(palColor(idx), dirOf(vTF.z));
+        paltCheck(idx); writePixel(palColor(idx), dirOf(vTF.z));
       #endif
       }`,
   }));
@@ -566,7 +575,7 @@ export function createSolidMaterial(paletteUniform) {
     fragmentShader: /* glsl */`
       uniform float uColor;
       ${palGLSL(false)}
-      void main() { writePixel(palColor(int(uColor + 0.5)), 0.0); }`,
+      void main() { int pi_ = int(uColor + 0.5); paltCheck(pi_); writePixel(palColor(pi_), 0.0); }`,
   }));
 }
 
@@ -585,7 +594,7 @@ export function createVoxMaterial(paletteUniform) {
     fragmentShader: /* glsl */`
       ${palGLSL(false)}
       varying vec2 vCD;
-      void main() { writePixel(palColor(int(vCD.x + 0.5)), floor(vCD.y + 0.5)); }`,
+      void main() { int pi_ = int(vCD.x + 0.5); paltCheck(pi_); writePixel(palColor(pi_), floor(vCD.y + 0.5)); }`,
   }));
 }
 
@@ -625,11 +634,11 @@ const BATCH_VERT = /* glsl */`
 export function createBatchMaterial(kind, paletteUniform, shared) {
   const main = {
     vox: ['attribute vec2 aCD;\n    #ifdef B3D_FLAT\n      flat out vec2 vCD;\n    #else\n      varying vec2 vCD;\n    #endif', 'vCD = aCD; passDraw(); placeCopy(position);',
-      '#ifdef B3D_FLAT\n      flat in vec2 vCD;\n    #else\n      varying vec2 vCD;\n    #endif', 'writePixel(palColor(int(vCD.x + 0.5)), floor(vCD.y + 0.5));'],
+      '#ifdef B3D_FLAT\n      flat in vec2 vCD;\n    #else\n      varying vec2 vCD;\n    #endif', 'int pi_ = int(vCD.x + 0.5); paltCheck(pi_); writePixel(palColor(pi_), floor(vCD.y + 0.5));'],
     solid: ['', 'passDraw(); placeCopy(position);',
-      'flat in float vColor;', 'writePixel(palColor(int(vColor + 0.5)), 0.0);'],
+      'flat in float vColor;', 'int pi_ = int(vColor + 0.5); paltCheck(pi_); writePixel(palColor(pi_), 0.0);'],
     line: ['', 'passDraw(); place(mix(iM0.xyz, iM1.xyz, position.x));',
-      'flat in float vColor;', 'writePixel(palColor(int(vColor + 0.5)), 0.0);'],
+      'flat in float vColor;', 'int pi_ = int(vColor + 0.5); paltCheck(pi_); writePixel(palColor(pi_), 0.0);'],
   }[kind];
   return named('batched ' + kind, new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,

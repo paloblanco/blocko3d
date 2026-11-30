@@ -4,15 +4,16 @@ import * as THREE from 'three';
 import { createEngine } from './engine.js';
 import {
   setupRenderer, createAtlas, createPaletteUniform, createVoxelMaterial, createBatchMaterial, createSkyMesh,
-  createSceneTarget, createOutlinePass, DEFAULT_PALETTE,
+  createSceneTarget, createOutlinePass, createGrowPasses, DEFAULT_PALETTE,
 } from './core.js';
 import { warmSounds } from './audio.js';
 import { drawText, textWidth, drawTitle } from './font.js';
 import { mountShell, wireShell } from './shell.js';
 
 // Raised whenever the shader code changes for a graphics driver, so the WebGL check page shows which
-// one a device ran (2: Direct3D-safe dither, torches, face directions; 3: writePixel works on a copy).
-export const SHADER_REV = 3;
+// one a device ran (2: Direct3D-safe dither, torches, face directions; 3: writePixel works on a copy;
+// 4: palt's discard in its own step, before the color lookup).
+export const SHADER_REV = 4;
 
 let engine = null;
 let overlay = null;
@@ -191,6 +192,7 @@ export function shaderTest(canvas) {
     ['no fillp', ['B3D_NO_FILLP']],
     ['no torches', ['B3D_NO_TORCH']],
     ['old torch loop', ['B3D_OLD_TORCH']],
+    ['old palt (discard inside palColor)', ['B3D_OLD_PALT']],
     ['map: old face-direction lookup', ['B3D_OLD_DIRMAP']],
     ['no fog', ['B3D_NO_FOG']],
     ['map: no face-direction table', ['B3D_NO_DIRMAP']],
@@ -233,6 +235,9 @@ export function shaderTest(canvas) {
   link('sky', 'as it is', sky);
   const pass = createOutlinePass(createSceneTarget(64), palU);
   link('outline pass', 'as it is', pass.scene);
+  const g = createGrowPasses(palU);
+  link('outline grow (2x, 3x)', 'as it is', g.growScene);
+  link('outline paint (2x, 3x)', 'as it is', g.paintScene);
   try { r.getContext().getExtension('WEBGL_lose_context').loseContext(); } catch { /* fine */ }
   return out;
 }
@@ -256,6 +261,8 @@ export async function shaderDrawTest(onRow) {
     ['map', 'old torch loop', ['B3D_OLD_TORCH']],
     ['vox', 'old dither table', ['B3D_OLD_BAYER']],
     ['vox', 'old torch loop', ['B3D_OLD_TORCH']],
+    ['vox', 'old palt (discard inside palColor)', ['B3D_OLD_PALT']],
+    ['map', 'old palt (discard inside palColor)', ['B3D_OLD_PALT']],
   ];
   const NAMES = { map: 'Map', vox: 'Model (batched vox)', solid: 'Cube, sphere (batched)', line: 'Line (batched)' };
   const wait = (ms) => new Promise((res) => setTimeout(res, ms));
