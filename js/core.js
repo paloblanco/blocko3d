@@ -443,6 +443,14 @@ const drawUniforms = (paletteUniform) => ({
   uPix: { value: 1 },
 });
 
+// Every engine shader has a name (material.name, and a first line "// shader: name" in its fragment
+// shader), so a driver that can't compile one is reported by name (see setupRenderer).
+function named(name, mat) {
+  mat.name = name;
+  mat.fragmentShader = '// shader: ' + name + '\n' + mat.fragmentShader;
+  return mat;
+}
+
 // Outline creases compare the direction each map pixel faces (1-6: +y, -y, +x, -x, +z, -z, the
 // order of FACE_DEFS) in the map's own grid. Maps joined with map(list) share a draw id, so their
 // directions must agree: faceDirMap gives the world direction of each of a map's faces when it's
@@ -462,7 +470,7 @@ export function faceDirMap(rot) {
 }
 
 export function createVoxelMaterial(atlas, paletteUniform) {
-  return new THREE.ShaderMaterial({
+  return named('map', new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     // uDirMap: face direction (1-6) -> the direction written for outline creases; identity unless
     // map(list) turns a quarter-turned map's directions into world ones (see faceDirMap)
@@ -492,11 +500,11 @@ export function createVoxelMaterial(atlas, paletteUniform) {
         int idx = int(texture2D(uAtlas, st).r * 255.0 + 0.5);
         writePixel(palColor(idx), uDirMap[int(vTF.z + 0.5)]);
       }`,
-  });
+  }));
 }
 
 export function createSolidMaterial(paletteUniform) {
-  return new THREE.ShaderMaterial({
+  return named('solid', new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     uniforms: { uColor: { value: 7 }, ...drawUniforms(paletteUniform) },
     vertexShader: /* glsl */`
@@ -506,11 +514,11 @@ export function createSolidMaterial(paletteUniform) {
       uniform float uColor;
       ${palGLSL(false)}
       void main() { writePixel(palColor(int(uColor + 0.5)), 0.0); }`,
-  });
+  }));
 }
 
 export function createVoxMaterial(paletteUniform) {
-  return new THREE.ShaderMaterial({
+  return named('vox', new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     uniforms: drawUniforms(paletteUniform),
     vertexShader: /* glsl */`
@@ -525,7 +533,7 @@ export function createVoxMaterial(paletteUniform) {
       ${palGLSL(false)}
       varying vec2 vCD;
       void main() { writePixel(palColor(int(vCD.x + 0.5)), floor(vCD.y + 0.5)); }`,
-  });
+  }));
 }
 
 // ---------------------------------------------------------------- batched draws
@@ -570,7 +578,7 @@ export function createBatchMaterial(kind, paletteUniform, shared) {
     line: ['', 'passDraw(); place(mix(iM0.xyz, iM1.xyz, position.x));',
       'flat in float vColor;', 'writePixel(palColor(int(vColor + 0.5)), 0.0);'],
   }[kind];
-  return new THREE.ShaderMaterial({
+  return named('batched ' + kind, new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     uniforms: { uPalette: paletteUniform, ...createCurveUniforms(), ...createTorchUniforms(), uPalStates: shared.uPalStates, uPix: shared.uPix },
     vertexShader: /* glsl */`
@@ -582,7 +590,7 @@ export function createBatchMaterial(kind, paletteUniform, shared) {
       ${palGLSL(true)}
       ${main[2]}
       void main() { ${main[3]} }`,
-  });
+  }));
 }
 
 // ---------------------------------------------------------------- two-color sky
@@ -637,6 +645,7 @@ export function createSkyMesh(paletteUniform) {
         outInfo = vec4(0.0);   // no outline, no draw
       }`,
   });
+  named('sky', mat);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = -1e9;   // before every draw
@@ -777,6 +786,7 @@ export function createOutlinePass(target, paletteUniform) {
         else outColor = vec4(uPalette[best], 1.0);
       }`,
   });
+  named('outline', mat);
   return { scene: fullScreen(mat), camera: new THREE.Camera(), uniforms: mat.uniforms };
 }
 
@@ -870,6 +880,7 @@ export function createGrowPasses(paletteUniform) {
         if (ok) outColor = vec4(uPalette[int(m.r - 0.5)], 1.0);
       }`,
   });
+  named('outline grow', grow); named('outline paint', paint);
   return { growScene: fullScreen(grow), grow: grow.uniforms, paintScene: fullScreen(paint), paint: paint.uniforms, camera: new THREE.Camera() };
 }
 
@@ -899,6 +910,17 @@ export function setupRenderer(canvas, size, { preserve = true } = {}) {
         'on iPhone and iPad, and strict security or Lockdown Mode in Microsoft Edge.';
     throw new Error(why + ' (' + ((err && err.message) || err) + ')');
   }
+  // A shader that won't link: three.js would log it and draw with it anyway, and on Windows
+  // (WebGL on Direct3D 11) that draw crashes the graphics process, which loses the context and
+  // makes the browser refuse the site 3D graphics until it's reloaded. Stop before the draw
+  // instead, naming the shader: the error goes to the game's error screen.
+  r.debug.onShaderError = (gl, program, vs, fs) => {
+    const name = ((gl.getShaderSource(fs) || '').match(/\/\/ shader: ([\w ]+)/) || [])[1] || 'a';
+    const log = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)]
+      .map((x) => (x || '').trim()).filter(Boolean).join(' | ').slice(0, 400);
+    throw new Error('This graphics driver could not compile BLOCKO3D\'s ' + name + ' shader' +
+      (log ? ': ' + log : ' (no details given)') + '. Please report it with your browser and graphics card.');
+  };
   r.outputColorSpace = THREE.LinearSRGBColorSpace;
   r.setPixelRatio(1);
   if (size) r.setSize(size, size, false);

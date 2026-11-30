@@ -17,7 +17,7 @@
 </head>
 <body>
 <h1>BLOCKO3D WebGL check</h1>
-<p>Open this page on the device with the problem, wait about 30 seconds (until the box at the top turns green or red), then take a screenshot of the whole page.</p>
+<p>Open this page on the device with the problem (if a game just crashed there, restart the browser first: it may refuse 3D graphics to this site until then), wait about 30 seconds (until the box at the top turns green or red), then take a screenshot of the whole page.</p>
 <div id="verdict">Checking…</div>
 <table id="out"></table>
 <div id="shots"></div>
@@ -175,12 +175,12 @@ setTimeout(async () => {
   if (typeof Blocko3D === 'undefined') row('Engine', 'the runtime did not load');
   else {
     row('Engine version', Blocko3D.VERSION);
+    await featureTests();   // first: if one still crashes the graphics, the browser refuses the rest
     for (const [label, keep] of [['Engine, as a game starts', false], ['Engine, as the IDE runs it', true]]) {
       const r = await engineTest(keep);
       row(label, r);
       if (!r.startsWith('works')) ok = false;
     }
-    await featureTests();
   }
   verdict(true);
 }, 3000);

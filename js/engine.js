@@ -1643,7 +1643,7 @@ export function createEngine({
     ctx.clearRect(0, 0, SCREEN, SCREEN);
     beginDraw();
     if (hooks._draw && !guard(hooks._draw)) return;
-    endDraw();
+    guard(endDraw);
   }
 
   // ---- the FPS readout: plain HTML over the top middle of the game, so it never shows in
@@ -1693,7 +1693,7 @@ export function createEngine({
     beginDraw();
     if (hooks._draw && !guard(hooks._draw)) return false;
     const t1 = performance.now();
-    endDraw();
+    if (!guard(endDraw)) return false;   // a shader the graphics driver can't compile stops here (see setupRenderer)
     recordFrame();
     frameDraw = t1 - t0; frameRender = performance.now() - t1;
     return true;
@@ -1731,7 +1731,8 @@ export function createEngine({
 
   function start(h) {
     hooks = h || {};
-    beginDraw(); endDraw();   // show the background right away
+    beginDraw();
+    if (!guard(endDraw)) return false;   // show the background right away
     if (hooks._init && !guard(hooks._init)) return false;
     running = true;
     last = performance.now();
