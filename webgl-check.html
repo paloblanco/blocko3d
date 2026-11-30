@@ -204,7 +204,7 @@ setTimeout(async () => {
   if (gl && gl.isContextLost()) { ok = false; row('Lost after 3 s', 'YES'); }
   if (typeof Blocko3D === 'undefined') row('Engine', 'the runtime did not load');
   else {
-    row('Engine version', Blocko3D.VERSION);
+    row('Engine version', Blocko3D.VERSION + ', shaders revision ' + (Blocko3D.SHADER_REV || 1));
     shaderTests();          // links only, draws nothing: safe even where a shader is broken
     let crashed = false;
     try {

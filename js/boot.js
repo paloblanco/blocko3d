@@ -10,6 +10,10 @@ import { warmSounds } from './audio.js';
 import { drawText, textWidth, drawTitle } from './font.js';
 import { mountShell, wireShell } from './shell.js';
 
+// Raised whenever the shader code changes for a graphics driver, so the WebGL check page shows which
+// one a device ran (2: Direct3D-safe dither, torches, face directions; 3: writePixel works on a copy).
+export const SHADER_REV = 3;
+
 let engine = null;
 let overlay = null;
 let runCart = null;      // the cart's code as a function returning its hooks (see start)
