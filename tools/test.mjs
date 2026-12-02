@@ -176,6 +176,8 @@ try {
           });
           const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
           test('mpush: centre inside a floor block near its edge is pushed up', near(mp[0], [1.1, 1.3, 1.5, 0, 1, 0, mp[2]]), JSON.stringify(mp[0]));
+          const md = await r.page.evaluate(() => [[7, 4], [-1, 4], [-5, 4], [-4, 4], [-0.25, 1], [-1e-20, 1], [-3, -4]].map(([a, b]) => mod(a, b)));
+          test('mod: never negative, wraps like a modulus', JSON.stringify(md) === JSON.stringify([3, 3, 3, 0, 0.75, 0, 1]) && !Object.is(md[3], -0), JSON.stringify(md));
           test('mpush: centre inside a lone block still leaves by the nearest face', near(mp[1], [0.7, 1.5, 1.5, -1, 0, 0, -1]), JSON.stringify(mp[1]));
         }
       } finally { await r.close(); }

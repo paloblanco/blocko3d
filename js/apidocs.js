@@ -277,6 +277,7 @@ if (t && btnp(20)) mset(0, xi, yi, zi, 0)`,
       ['rnd(n?)', 'Random number from 0 up to n (default 1). rnd(array) picks an element.'],
       ['srand(n)', 'Seed rnd: after srand(n), rnd gives the same numbers every run (handy for levels made from a seed). srand() goes back to unseeded. Restart unseeds.'],
       ['flr, ceil, abs, sqrt, min, max, sgn, mid(a, b, c)', 'The usual helpers.'],
+      ['mod(a, b)', 'A true modulus: always from 0 up to (not including) b, even for negative a. JavaScript\'s % is a remainder that keeps a\'s sign (-1 % 4 is -1); mod(-1, 4) is 3. Handy for wrapping around: an index in a list, mod(i - 1, list.length), a position on a looping track, or an angle, mod(-0.25, 1) is 0.75. A negative b counts as positive; mod(a, 0) is NaN.'],
     ],
   },
   {

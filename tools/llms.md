@@ -107,7 +107,7 @@ The game loop is `_init()` (once), `_update()` (60 times a second) and `_draw()`
 - `menuitem(i, label, fn)`: add an item to the pause menu (slot 1-5), after Resume. When it's chosen, your function runs with the button that chose it (4 O or a click, 5 X, 0 left, 1 right); return `true` to keep the menu open. `menuitem(i, label)` changes the label, `menuitem(i)` removes it. Set them in `_init`.
 - `time()`: seconds since the start.
 - `rnd(n)`: a random number from 0 up to n. `rnd([a, b, c])`: a random element.
-- `flr`, `abs`, `sqrt`, `min`, `max`, `mid(a, b, c)` (clamp), `sgn`.
+- `flr`, `abs`, `sqrt`, `min`, `max`, `mid(a, b, c)` (clamp), `sgn`, `mod(a, b)` (always 0 to b, even for negative a: use it instead of `%` to wrap around).
 - `dist(a, b)` (points as arrays), `dir3(yaw, pitch)` (a direction for an angle), `yaw_to(dx, dz)` (an angle for a direction), `angdiff(a, b)`, `lerp(a, b, t)`.
 - `printh(str)`: debug output to the IDE's console.
 

@@ -981,6 +981,9 @@ export function createEngine({
     yaw_to(dx, dz) { return ((Math.atan2(+dx || 0, +dz || 0) / TURN) + 1) % 1; },
     // angdiff(a, b): the shortest turn from angle a to angle b, between -0.5 and 0.5
     angdiff(a, b) { return ((((b - a) % 1) + 1.5) % 1) - 0.5; },
+    // mod(a, b): a true modulus, from 0 up to (not including) |b|, also for negative a (JavaScript's %
+    // is a remainder: -1 % 4 is -1, mod(-1, 4) is 3). Works on fractions: mod(-0.25, 1) is 0.75.
+    mod(a, b) { b = Math.abs(b); const m = a - b * Math.floor(a / b); return m >= b ? 0 : m + 0; },
     // cam_orbit(target, yaw, pitch, dist): put the camera dist away from target, looking at it with
     // this yaw and pitch (the camera's own view direction: a negative pitch looks down from above)
     cam_orbit(target, yaw = 0, pitch = 0, d = 8) {
