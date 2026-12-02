@@ -166,6 +166,17 @@ try {
           const missing = [...real].filter((n) => !names.has(n)), extra = [...names].filter((n) => !real.has(n));
           test('b3d.d.ts and the API docs cover every engine global, and only those', !missing.length && !extra.length,
             (missing.length ? 'not documented: ' + missing.join(', ') : '') + (extra.length ? ' documented but not in the engine: ' + extra.join(', ') : ''));
+          // mpush with the centre inside a floor block near a block edge goes up, not sideways into the
+          // next block (a fast landing; reported from Neon Escape, 2026-12-02)
+          const mp = await r.page.evaluate(() => {
+            const m = map_new(3, 1, 3);
+            for (let x = 0; x < 3; x++) for (let z = 0; z < 3; z++) mset(m, x, 0, z, 1);
+            const p = map_new(3, 3, 3); mset(p, 1, 1, 1, 1);
+            return [mpush(m, 1.1, 0.7, 1.5, 0.3), mpush(p, 1.1, 1.5, 1.5, 0.3), m];
+          });
+          const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+          test('mpush: centre inside a floor block near its edge is pushed up', near(mp[0], [1.1, 1.3, 1.5, 0, 1, 0, mp[2]]), JSON.stringify(mp[0]));
+          test('mpush: centre inside a lone block still leaves by the nearest face', near(mp[1], [0.7, 1.5, 1.5, -1, 0, 0, -1]), JSON.stringify(mp[1]));
         }
       } finally { await r.close(); }
     }

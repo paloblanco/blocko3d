@@ -1138,9 +1138,12 @@ export function createEngine({
       if (dist > 1e-6) {
         depth = r - dist; dx /= dist; dy /= dist; dz /= dist;
       } else {
-        // center is inside the block: push out through the nearest face
-        const f = [[cx - x, -1, 0, 0], [x + 1 - cx, 1, 0, 0], [cy - y, 0, -1, 0], [y + 1 - cy, 0, 1, 0], [cz - z, 0, 0, -1], [z + 1 - cz, 0, 0, 1]]
-          .reduce((a, b) => (b[0] < a[0] ? b : a));
+        // center is inside the block (a fast move, e.g. a long fall): push out through the nearest
+        // face that opens onto an empty cell, so on a floor near a block edge it goes up, not
+        // sideways into the next block; only when every neighbour is solid, the nearest face
+        const faces = [[cx - x, -1, 0, 0], [x + 1 - cx, 1, 0, 0], [cy - y, 0, -1, 0], [y + 1 - cy, 0, 1, 0], [cz - z, 0, 0, -1], [z + 1 - cz, 0, 0, 1]];
+        const open = faces.filter((g) => !mapGet(map, x + g[1], y + g[2], z + g[3]));
+        const f = (open.length ? open : faces).reduce((a, b) => (b[0] < a[0] ? b : a));
         depth = r + f[0]; dx = f[1]; dy = f[2]; dz = f[3];
       }
       if (depth > bestDepth) { bestDepth = depth; best = [t, x, y, z, dx, dy, dz, depth]; }
